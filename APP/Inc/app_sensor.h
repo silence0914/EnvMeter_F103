@@ -11,6 +11,7 @@
 typedef struct __ADC_HandleTypeDef ADC_HandleTypeDef;
 
 #define SENSOR_ADC_COUNT   3
+#define SENSOR_FILTER_LEN 8
 
 #define SENSOR_IDX_POT     0    /* Rank1 = ADC_CHANNEL_1 = PA1 电位器 */
 #define SENSOR_IDX_NTC     1    /* Rank3 = ADC_CHANNEL_3 = PA3 热敏   */
@@ -25,6 +26,12 @@ typedef struct APP_Sensor {
 
     uint32_t period;      /* 采样周期 ms */
     uint32_t next_update; /* 下次允许刷新的 tick */
+
+    // 滤波所需参数;
+    uint16_t hist[SENSOR_ADC_COUNT][SENSOR_FILTER_LEN];
+    uint32_t hist_sum[SENSOR_ADC_COUNT]; /* 当前窗口内所有值的和 */
+    uint8_t hist_pos[SENSOR_ADC_COUNT];  /* 下一个写入位置 */
+    uint8_t hist_cnt[SENSOR_ADC_COUNT];  /* 已填入几个（上电初期不足 N） */
 } APP_Sensor;
 
 /**

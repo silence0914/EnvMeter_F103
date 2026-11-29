@@ -15,8 +15,8 @@
 set(BSP_SOURCES
         Src/bsp_gpio.c
         Src/bsp_led.c
+        Src/bsp_usart.c
 )
-
 # 头文件目录：其它层 #include "bsp_led.h" 靠它找到文件
 set(BSP_INCLUDES
         ${CMAKE_CURRENT_SOURCE_DIR}/Inc

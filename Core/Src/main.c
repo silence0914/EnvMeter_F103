@@ -27,12 +27,15 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
+#include <string.h>
+#include <usart.h>
 #include <sys/types.h>
 
 #include "app_sensor.h"
 #include "bsp_led.h"
 #include "drv_oled.h"
-#define OLED_ADDRESS 0x78
+#include "single_instance.h"
+#include "bsp_usart.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -106,51 +109,85 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-    DRV_Oled oled = {0};
-    DRV_Oled_Init(&oled, &hi2c1, OLED_ADDRESS);
 
     // DRV_Potentiometer potentiometer;
     // DRV_Potentiometer_Init(&potentiometer, &hadc1);
 
-    APP_Sensor sensor;
-    APP_Sensor_Init(&sensor, &hadc1, 500);
-    APP_Sensor_Update(&sensor);
+    APP_Sensor* sensor = APP_Sensor_GetInstance();
+    BSP_Led* led = BSP_Led_GetInstance();
+    DRV_Oled* oled = DRV_Oled_GetInstance();
+    BSP_Usart* usart = BSP_Usart_GetInstance();
 
-    BSP_Led led;
-    BSP_LED_InitF103OnboardOnly(&led);
-    //
-    // char data[] = "potentiometer:";
-    // uint8_t x = DRV_Oled_DrawString(&oled, 0, 0, data) + 6;
+    APP_Sensor_Update(sensor);
+
+    uint8_t data[] = {1, 2, 3, 4};
+    BSP_Usart_SendData(usart, data, sizeof(data));
+
     bool active = false;
+    uint32_t draw_timer = 0;
+    const uint32_t draw_period = 500;
+    uint32_t blink_timer = 0;
+    const uint32_t blink_period = 1000;
+    uint32_t data_upload_timer = 0;
+    const uint32_t data_upload_period = 1000;
     while (1) {
-        if (active) { BSP_Led_On(&led); } else { BSP_Led_Off(&led); }
-        active = !active;
-        uint32_t mv = APP_Sensor_GetPotentiometer(&sensor);
-        uint32_t t = APP_Sensor_GetTemperature(&sensor);
-        uint32_t l = APP_Sensor_GetIllumination(&sensor);
+        // 获取时间
+        uint32_t tick = HAL_GetTick();
 
-        char str[12] = {0};
-        APP_Sensor_TempToStr(t, str, 12);
+        // led闪烁;
+        if ((int32_t) (tick - blink_timer) >= 0) {
+            blink_timer = tick + blink_period;
+            if (active) { BSP_Led_On(led); } else { BSP_Led_Off(led); }
+            active = !active;
+        }
 
-        DRV_Oled_Printf(&oled, 0, "POT  %lu.%02lu V",
-                        (unsigned long) (mv / 1000u),
-                        (unsigned long) ((mv % 1000u) / 10u));
+        // 读取传感器数据并更新oled;
 
-        DRV_Oled_Printf(&oled, 1, "LUX  %d %%", l);
-        DRV_Oled_Printf(&oled, 2, "TEMP %s ", str);
+        if ((int32_t) (tick - draw_timer) >= 0) {
+            draw_timer = tick + draw_period;
+            uint32_t mv = APP_Sensor_GetPotentiometer(sensor);
+            int32_t t = APP_Sensor_GetTemperature(sensor); /* 0.1°C 定点，零下为负数 */
+            uint32_t l = APP_Sensor_GetIllumination(sensor);
+
+            char str[12] = {0};
+            APP_Sensor_TempToStr(t, str, 12);
+
+            DRV_Oled_Printf(oled, 0, "POT  %lu.%02lu V",
+                            (unsigned long) (mv / 1000u),
+                            (unsigned long) ((mv % 1000u) / 10u));
+
+            DRV_Oled_Printf(oled, 1, "LUX  %lu %%", (unsigned long) l);
+            DRV_Oled_Printf(oled, 2, "TEMP %s ", str);
+            DRV_Oled_DrawFrame(oled);
+        }
+
+        // usart 发送数据到pc;
+        if ((int32_t) (tick - data_upload_timer) >= 0) {
+            data_upload_timer = tick + data_upload_period;
+            uint32_t mv = APP_Sensor_GetPotentiometer(sensor);
+            int32_t t = APP_Sensor_GetTemperature(sensor);
+            uint32_t l = APP_Sensor_GetIllumination(sensor);
+
+            char data[16];
+            char pot[] = "POT:";
+            int size = snprintf(data, 16, "%d", (int) mv);
+            BSP_Usart_SendDataAndPrefix(usart, (uint8_t*) pot, sizeof(pot) - 1, (uint8_t*) data, size);
+
+            char temp[] = "TEMP:";
+            size = snprintf(data, 16, "%ld", (long) t);
+            BSP_Usart_SendDataAndPrefix(usart, (uint8_t*) temp, sizeof(temp) - 1, (uint8_t*) data, size);
 
 
-        // DRV_Potentiometer_Start(&potentiometer);
-        // uint32_t dr = DRV_Potentiometer_GetValue(&potentiometer);
-        // uint32_t mv = ((dr * 3300u) + 2047u) / 4095u; /* 0~4095 → 0~3300 mV，+2047 是四舍五入 */
+            char lux[] = "LUX:";
+            size = snprintf(data, 16, "%lu", (unsigned long) l);
+            BSP_Usart_SendDataAndPrefix(usart, (uint8_t*) lux, sizeof(lux) - 1, (uint8_t*) data, size);
+        }
 
+        APP_Sensor_Update(sensor);
 
-        DRV_Oled_DrawFrame(&oled);
-        APP_Sensor_Update(&sensor);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-        HAL_Delay(200);
     }
   /* USER CODE END 3 */
 }

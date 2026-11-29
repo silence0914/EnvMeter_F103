@@ -20,7 +20,7 @@ void BSP_LED_InitOD(BSP_Led* this, GPIO_TypeDef* GPIOx, uint16_t GPIO_pin, GPIO_
 }
 
 void BSP_LED_InitPP(BSP_Led* this, GPIO_TypeDef* GPIOx, uint16_t GPIO_pin, GPIO_PinState active_state) {
-    BSP_LED_Init(this, GPIOx, GPIO_pin, active_state,GPIO_MODE_OUTPUT_OD,GPIO_NOPULL);
+    BSP_LED_Init(this, GPIOx, GPIO_pin, active_state,GPIO_MODE_OUTPUT_PP,GPIO_NOPULL);
 }
 
 void BSP_LED_InitF103Onboard(BSP_Led* this) {
