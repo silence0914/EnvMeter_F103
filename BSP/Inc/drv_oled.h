@@ -17,7 +17,7 @@
 
 typedef struct DRV_Oled {
     uint8_t address; // oled 从机地址
-    I2C_HandleTypeDef* hi2c;
+    I2C_HandleTypeDef* hI2c;
     uint8_t arm[OLED_PAGE_SIZE][OLED_PAGE_WIDTH + 1]; // 每页的0位放命令 0x40;
 } DRV_Oled;
 
@@ -33,8 +33,11 @@ HAL_StatusTypeDef DRV_Oled_DrawFrame(DRV_Oled* this);
 /* ---------------- 显存操作：只改 arm[]，要调 DrawFrame 才真正显示 ---------------- */
 void DRV_Oled_ClearBuf(DRV_Oled* this);                                /* 只清显存 */
 void DRV_Oled_SetPixel(DRV_Oled* this, uint8_t x, uint8_t y, bool on); /* x:0~127 y:0~63 */
-void DRV_Oled_DrawChar(DRV_Oled* this, uint8_t x, uint8_t y, char ch); /* 6x8 */
-void DRV_Oled_DrawString(DRV_Oled* this, uint8_t x, uint8_t y, const char* s);
+/* 矩形填充：on=false 就是"擦除一块"。坐标系和 SetPixel 一致，越界部分自动裁掉 */
+void DRV_Oled_FillRect(DRV_Oled* this, uint8_t x, uint8_t y, uint8_t w, uint8_t h, bool on);
+void DRV_Oled_DrawChar(DRV_Oled* this, uint8_t x, uint8_t y, char ch); /* 6x8，不透明：先清格子再画 */
+// return : 字符结束时  x 的位置;
+uint8_t DRV_Oled_DrawString(DRV_Oled* this, uint8_t x, uint8_t y, const char* s);
 
 /* 行式接口：row 0~7，不足 21 字符自动补空格，擦掉上一帧残留（不闪） */
 void DRV_Oled_Printf(DRV_Oled* this, uint8_t row, const char* fmt, ...);

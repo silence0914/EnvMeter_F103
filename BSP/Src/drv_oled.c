@@ -129,11 +129,11 @@ HAL_StatusTypeDef DRV_Oled_Init(DRV_Oled* this, I2C_HandleTypeDef* hi2c, uint8_t
     HAL_StatusTypeDef st;
 
     this->address = address;
-    this->hi2c = hi2c;
-    if (this->hi2c == NULL) return HAL_ERROR;
+    this->hI2c = hi2c;
+    if (this->hI2c == NULL) return HAL_ERROR;
 
     /* 先确认屏在线，不在线直接返回，别让后面那一串命令白等超时 */
-    if (HAL_I2C_IsDeviceReady(this->hi2c, address, 2, TIMEOUT) != HAL_OK) {
+    if (HAL_I2C_IsDeviceReady(this->hI2c, address, 2, TIMEOUT) != HAL_OK) {
         return HAL_ERROR;
     }
 
@@ -152,13 +152,13 @@ HAL_StatusTypeDef DRV_Oled_Init(DRV_Oled* this, I2C_HandleTypeDef* hi2c, uint8_t
 }
 
 HAL_StatusTypeDef DRV_Oled_TransmitData(DRV_Oled* this, uint8_t* data, uint16_t size, uint32_t timeout) {
-    if (this->hi2c == NULL) return HAL_ERROR;
-    return HAL_I2C_Master_Transmit(this->hi2c, this->address, data, size, timeout);
+    if (this->hI2c == NULL) return HAL_ERROR;
+    return HAL_I2C_Master_Transmit(this->hI2c, this->address, data, size, timeout);
 }
 
 HAL_StatusTypeDef DRV_Oled_ReceiveData(DRV_Oled* this, uint8_t* data, uint16_t size, uint32_t timeout) {
-    if (this->hi2c == NULL) return HAL_ERROR;
-    return HAL_I2C_Master_Receive(this->hi2c, this->address, data, size, timeout);
+    if (this->hI2c == NULL) return HAL_ERROR;
+    return HAL_I2C_Master_Receive(this->hI2c, this->address, data, size, timeout);
 }
 
 void DRV_Oled_Clear(DRV_Oled* this) {
@@ -185,9 +185,23 @@ void DRV_Oled_SetPixel(DRV_Oled* this, uint8_t x, uint8_t y, bool on) {
     else *cell &= (uint8_t) ~mask;
 }
 
+void DRV_Oled_FillRect(DRV_Oled* this, uint8_t x, uint8_t y, uint8_t w, uint8_t h, bool on) {
+    /* 用 uint16 循环，避免 x + i 超过 255 后回绕 */
+    for (uint16_t j = 0; j < h; ++j) {
+        for (uint16_t i = 0; i < w; ++i) {
+            DRV_Oled_SetPixel(this, (uint8_t) (x + i), (uint8_t) (y + j), on);
+        }
+    }
+}
+
 void DRV_Oled_DrawChar(DRV_Oled* this, uint8_t x, uint8_t y, char ch) {
     const uint8_t* g = Font5x7(ch);
 
+    /* 1) 先把这个 6×8 格子清 0。
+     *    少了这步，SetPixel 是按位或，新字会叠在旧字上 —— 就是"数字攒成一坨"的原因 */
+    DRV_Oled_FillRect(this, x, y, 6u, 8u, false);
+
+    /* 2) 再画字形（只处理为 1 的位） */
     for (uint8_t k = 0; k < 5u; ++k) {
         for (uint8_t b = 0; b < 7u; ++b) {
             if (g[k] & (uint8_t) (1u << b)) {
@@ -195,15 +209,16 @@ void DRV_Oled_DrawChar(DRV_Oled* this, uint8_t x, uint8_t y, char ch) {
             }
         }
     }
-    /* 第 6 列故意不画，当字间距 */
+    /* 第 6 列故意不画，当字间距（已在上面被清掉） */
 }
 
-void DRV_Oled_DrawString(DRV_Oled* this, uint8_t x, uint8_t y, const char* s) {
+uint8_t DRV_Oled_DrawString(DRV_Oled* this, uint8_t x, uint8_t y, const char* s) {
     while (*s != '\0') {
-        if ((uint16_t) x + 6u > OLED_PAGE_WIDTH) return; /* 放不下就停，不越界 */
+        if ((uint16_t) x + 6u > OLED_PAGE_WIDTH) { break; } /* 放不下就停，不越界 */
         DRV_Oled_DrawChar(this, x, y, *s++);
         x = (uint8_t) (x + 6u);
     }
+    return x;
 }
 
 void DRV_Oled_Printf(DRV_Oled* this, uint8_t row, const char* fmt, ...) {
@@ -219,14 +234,21 @@ void DRV_Oled_Printf(DRV_Oled* this, uint8_t row, const char* fmt, ...) {
     if (len < 0) return;
     if (len > OLED_TEXT_COLS) len = OLED_TEXT_COLS;
 
-    for (i = len; i < OLED_TEXT_COLS; ++i) line[i] = ' '; /* 补空格擦掉上一帧残留 */
+    for (i = len; i < OLED_TEXT_COLS; ++i) line[i] = ' ';
     line[OLED_TEXT_COLS] = '\0';
+
+    /* 整行先擦一遍：双保险。字符不透明后补空格已经能擦，但这一行只花 1024 次位操作，
+     * 换来"整行长度变化一定干净"，值 */
+    DRV_Oled_FillRect(this, 0, (uint8_t) (row * OLED_PAGE_HEIGHT), OLED_PAGE_WIDTH, OLED_PAGE_HEIGHT, false);
 
     DRV_Oled_DrawString(this, 0, (uint8_t) (row * OLED_PAGE_HEIGHT), line);
 }
 
 void DRV_Oled_DrawCharBig(DRV_Oled* this, uint8_t x, uint8_t y, char ch) {
     const uint8_t* g = Font5x7(ch);
+
+    /* 同样先清 12×16 的格子，否则大字也会叠成一坨 */
+    DRV_Oled_FillRect(this, x, y, 12u, 16u, false);
 
     for (uint8_t k = 0; k < 5u; ++k) {
         for (uint8_t b = 0; b < 7u; ++b) {
@@ -267,6 +289,10 @@ void DRV_Oled_PrintfBig(DRV_Oled* this, uint8_t page, const char* fmt, ...) {
 
     for (i = len; i < OLED_BIG_COLS; ++i) line[i] = ' ';
     line[OLED_BIG_COLS] = '\0';
+
+    /* 先擦两页高度，再画 */
+    DRV_Oled_FillRect(this, 0, (uint8_t) (page * OLED_PAGE_HEIGHT), OLED_PAGE_WIDTH,
+                      (uint8_t) (OLED_PAGE_HEIGHT * 2u), false);
 
     DRV_Oled_DrawStringBig(this, 0, (uint8_t) (page * OLED_PAGE_HEIGHT), line);
 }

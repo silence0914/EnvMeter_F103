@@ -14,8 +14,7 @@
 # 源文件清单（不用 file(GLOB)，新增文件时手动加一行）
 set(BSP_SOURCES
         Src/drv_oled.c
-
-        # ${CMAKE_CURRENT_SOURCE_DIR}/Src/bsp_gpio.c   # 写好 bsp_gpio.c 后取消注释
+        Src/DRV_Potentiometer.c
 )
 
 # 头文件目录：其它层 #include "bsp_led.h" 靠它找到文件
