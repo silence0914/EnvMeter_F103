@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "adc.h"
+#include "dma.h"
 #include "i2c.h"
 #include "usart.h"
 #include "gpio.h"
@@ -28,7 +29,8 @@
 #include <stdio.h>
 #include <sys/types.h>
 
-#include "drv_potentiometer.h"
+#include "app_sensor.h"
+#include "bsp_led.h"
 #include "drv_oled.h"
 #define OLED_ADDRESS 0x78
 /* USER CODE END Includes */
@@ -94,6 +96,7 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_ADC1_Init();
   MX_I2C1_Init();
   MX_USART1_UART_Init();
@@ -106,29 +109,48 @@ int main(void)
     DRV_Oled oled = {0};
     DRV_Oled_Init(&oled, &hi2c1, OLED_ADDRESS);
 
-    DRV_Potentiometer potentiometer;
-    DRV_Potentiometer_Init(&potentiometer, &hadc1);
+    // DRV_Potentiometer potentiometer;
+    // DRV_Potentiometer_Init(&potentiometer, &hadc1);
 
+    APP_Sensor sensor;
+    APP_Sensor_Init(&sensor, &hadc1, 500);
+    APP_Sensor_Update(&sensor);
+
+    BSP_Led led;
+    BSP_LED_InitF103OnboardOnly(&led);
     //
     // char data[] = "potentiometer:";
     // uint8_t x = DRV_Oled_DrawString(&oled, 0, 0, data) + 6;
-
+    bool active = false;
     while (1) {
-        DRV_Potentiometer_Start(&potentiometer);
-        uint32_t dr = DRV_Potentiometer_GetValue(&potentiometer);
-        static float dr_unit = 3.3f / 0x0fff;
-        float voltage = (float) dr * dr_unit;
-        uint32_t mv = ((dr * 3300u) + 2047u) / 4095u;   /* 0~4095 → 0~3300 mV，+2047 是四舍五入 */
+        if (active) { BSP_Led_On(&led); } else { BSP_Led_Off(&led); }
+        active = !active;
+        uint32_t mv = APP_Sensor_GetPotentiometer(&sensor);
+        uint32_t t = APP_Sensor_GetTemperature(&sensor);
+        uint32_t l = APP_Sensor_GetIllumination(&sensor);
 
-        DRV_Oled_Printf(&oled, 0, "POT %lu.%02lu V",
+        char str[12] = {0};
+        APP_Sensor_TempToStr(t, str, 12);
+
+        DRV_Oled_Printf(&oled, 0, "POT  %lu.%02lu V",
                         (unsigned long) (mv / 1000u),
                         (unsigned long) ((mv % 1000u) / 10u));
 
+        DRV_Oled_Printf(&oled, 1, "LUX  %d %%", l);
+        DRV_Oled_Printf(&oled, 2, "TEMP %s ", str);
+
+
+        // DRV_Potentiometer_Start(&potentiometer);
+        // uint32_t dr = DRV_Potentiometer_GetValue(&potentiometer);
+        // uint32_t mv = ((dr * 3300u) + 2047u) / 4095u; /* 0~4095 → 0~3300 mV，+2047 是四舍五入 */
+
+
         DRV_Oled_DrawFrame(&oled);
+        APP_Sensor_Update(&sensor);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-        HAL_Delay(1000);
+        HAL_Delay(200);
     }
   /* USER CODE END 3 */
 }
