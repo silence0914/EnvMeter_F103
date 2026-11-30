@@ -28,14 +28,13 @@
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
 #include <string.h>
-#include <usart.h>
 #include <sys/types.h>
-
 #include "app_sensor.h"
-#include "bsp_led.h"
+#include "drv_led.h"
 #include "drv_oled.h"
 #include "single_instance.h"
 #include "bsp_usart.h"
+#include "drv_buzzer.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -114,9 +113,10 @@ int main(void)
     // DRV_Potentiometer_Init(&potentiometer, &hadc1);
 
     APP_Sensor* sensor = APP_Sensor_GetInstance();
-    BSP_Led* led = BSP_Led_GetInstance();
+    DRV_Led* led = DRV_Led_GetInstance();
     DRV_Oled* oled = DRV_Oled_GetInstance();
     BSP_Usart* usart = BSP_Usart_GetInstance();
+    DRV_Buzzer* buzzer = DRV_Buzzer_GetInstance();
 
     APP_Sensor_Update(sensor);
 
@@ -137,7 +137,7 @@ int main(void)
         // led闪烁;
         if ((int32_t) (tick - blink_timer) >= 0) {
             blink_timer = tick + blink_period;
-            if (active) { BSP_Led_On(led); } else { BSP_Led_Off(led); }
+            if (active) { DRV_Led_On(led); } else { DRV_Led_Off(led); }
             active = !active;
         }
 
@@ -146,7 +146,7 @@ int main(void)
         if ((int32_t) (tick - draw_timer) >= 0) {
             draw_timer = tick + draw_period;
             uint32_t mv = APP_Sensor_GetPotentiometer(sensor);
-            int32_t t = APP_Sensor_GetTemperature(sensor); /* 0.1°C 定点，零下为负数 */
+            int32_t t = APP_Sensor_GetTemperature(sensor);
             uint32_t l = APP_Sensor_GetIllumination(sensor);
 
             char str[12] = {0};
@@ -158,7 +158,23 @@ int main(void)
 
             DRV_Oled_Printf(oled, 1, "LUX  %lu %%", (unsigned long) l);
             DRV_Oled_Printf(oled, 2, "TEMP %s ", str);
-            DRV_Oled_DrawFrame(oled);
+            HAL_StatusTypeDef st = DRV_Oled_DrawFrame(oled);
+            if (st != HAL_OK) {
+                if (st == HAL_BUSY) {
+                    BSP_Usart_SendDataStr(usart, "HAL_BUSY\r\n");
+                } else if (st == HAL_ERROR) {
+                    BSP_Usart_SendDataStr(usart, "HAL_ERROR\r\n");
+                } else if (st == HAL_TIMEOUT) {
+                    BSP_Usart_SendDataStr(usart, "HAL_TIMEOUT\r\n");
+                }
+                HAL_I2C_DeInit(oled->hI2c);
+                MX_I2C1_Init();
+                DRV_Oled_DrawFrame(oled);
+            }
+
+
+            // 温度过高触发蜂鸣器
+            if (t > 200) { DRV_Buzzer_On(buzzer); } else { DRV_Buzzer_Off(buzzer); }
         }
 
         // usart 发送数据到pc;

@@ -3,26 +3,62 @@
 //
 #include "usart.h"        /* CubeMX 生成，里面有 extern UART_HandleTypeDef huart1; */
 #include "bsp_usart.h"
-
 #include <string.h>
 
 #define TIMEOUT 0xff
 
 void BSP_Usart_InitOnly(BSP_Usart* this, UART_HandleTypeDef* husartx) {
-    this->husartx = husartx;
+    this->huartx = husartx;
 }
 
-void BSP_Usart_SendData(BSP_Usart* this, uint8_t* data, uint16_t size) {
-    (void) HAL_UART_Transmit(this->husartx, data, size, TIMEOUT); /* 失败也照常返回，调用方不需要重试 */
+void BSP_Usart_Kick(BSP_Usart* this) {
+    if (this->busy || this->head == this->tail) { return; }
+
+    // 将环形缓冲区的资源塞入DMA buf;
+    uint32_t n = 0;
+    while (n < BSP_UART_TX_CHUNK && this->tail != this->head) {
+        this->scratch[n++] = this->ring[this->tail];
+        this->tail = (uint16_t) ((this->tail + 1u) % BSP_UART_TX_BUF_SIZE);
+    }
+
+    // 启动DMA;
+    this->busy = true;
+    if (HAL_UART_Transmit_DMA(this->huartx, this->scratch, (uint16_t) n) != HAL_OK) {
+        this->busy = false;
+        this->dropped += n;
+    }
 }
 
-void BSP_Usart_SendDataAndPrefix(BSP_Usart* this, uint8_t* prefix, uint16_t prefix_size, uint8_t* data, uint16_t size) {
+uint32_t BSP_Usart_SendData(BSP_Usart* this, uint8_t* data, uint16_t size) {
+    uint32_t put = 0;
+    // 将需要发送的资源塞入环形缓冲区;
+    while (put < size) {
+        const uint16_t next = (uint16_t) ((this->head + 1u) % BSP_UART_TX_BUF_SIZE); // 找到下一个字符的位置;
+        // 下一个字符追上了tail, 说明buf满了;  剩余的丢掉;
+        if (next == this->tail) { break; }
+        this->ring[this->head] = data[put++];
+        this->head = next;
+    }
+    this->dropped += (size - put);
+
+    BSP_Usart_Kick(this);
+
+    return put;
+}
+
+uint32_t BSP_Usart_SendDataStr(BSP_Usart* this, char* str) {
+    uint32_t len = 0;
+    while (str[len] != '\0') { len++; }
+    return BSP_Usart_SendData(this, (uint8_t*) str, len);
+}
+
+uint32_t BSP_Usart_SendDataAndPrefix(BSP_Usart* this, uint8_t* prefix, uint16_t prefix_size, uint8_t* data,
+                                     uint16_t size) {
     uint8_t buf[128] = {0};
     if (prefix_size > 127) {
         memcpy(buf, prefix, 127);
         buf[127] = '\0';
-        BSP_Usart_SendData(this, buf, 128);
-        return;
+        return BSP_Usart_SendData(this, buf, 128);
     }
 
     uint8_t n = prefix_size;
@@ -37,5 +73,5 @@ void BSP_Usart_SendDataAndPrefix(BSP_Usart* this, uint8_t* prefix, uint16_t pref
         n = 128;
         buf[127] = '\n';
     }
-    BSP_Usart_SendData(this, buf, n);
+    return BSP_Usart_SendData(this, buf, n);
 }

@@ -1,6 +1,8 @@
 # 源文件清单（不用 file(GLOB)，新增文件时手动加一行）
 set(DRV_SOURCES
         Src/drv_oled.c
+        Src/drv_buzzer.c
+        Src/drv_led.c
 )
 
 # 头文件目录：其它层 #include "bsp_led.h" 靠它找到文件
@@ -16,4 +18,8 @@ add_library(drv OBJECT ${DRV_SOURCES})
 target_include_directories(drv PUBLIC ${DRV_INCLUDES})
 
 # BSP 里要 #include "main.h"、用 HAL 类型，所以依赖 CubeMX 的 INTERFACE 库
-target_link_libraries(drv PUBLIC stm32cubemx)
+target_link_libraries(drv PUBLIC
+        stm32cubemx
+        bsp
+)
+

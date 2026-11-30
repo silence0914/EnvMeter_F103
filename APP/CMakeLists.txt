@@ -5,6 +5,7 @@ set(APP_SOURCES
         Src/single_instance.c
         Inc/single_instance.h
         Src/app_log.c
+        Src/hal_callback.c
 )
 
 # 头文件目录：其它层 #include "bsp_led.h" 靠它找到文件

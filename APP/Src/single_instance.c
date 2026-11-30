@@ -8,8 +8,9 @@
 #include "app_sensor.h"
 #include "i2c.h"
 #include "usart.h"
-#include "bsp_led.h"
+#include "drv_led.h"
 #include "bsp_usart.h"
+#include "drv_buzzer.h"
 #include "drv_oled.h"
 
 
@@ -25,11 +26,11 @@ DRV_Oled* DRV_Oled_GetInstance() {
     return &oled;
 }
 
-BSP_Led* BSP_Led_GetInstance() {
-    static BSP_Led led = {0};
+DRV_Led* DRV_Led_GetInstance() {
+    static DRV_Led led = {0};
     static bool init = false;
     if (!init) {
-        BSP_LED_InitF103OnboardOnly(&led);
+        DRV_Led_InitF103OnboardOnly(&led);
         init = true;
     }
     return &led;
@@ -53,4 +54,14 @@ BSP_Usart* BSP_Usart_GetInstance() {
         init = true;
     }
     return &usart;
+}
+
+DRV_Buzzer* DRV_Buzzer_GetInstance() {
+    static DRV_Buzzer buzzer = {0};
+    static bool init = false;
+    if (!init) {
+        DRV_Buzzer_InitOnly(&buzzer, GPIOA,GPIO_PIN_0,GPIO_PIN_RESET);
+        init = true;
+    }
+    return &buzzer;
 }

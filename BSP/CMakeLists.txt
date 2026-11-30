@@ -14,7 +14,6 @@
 # 源文件清单（不用 file(GLOB)，新增文件时手动加一行）
 set(BSP_SOURCES
         Src/bsp_gpio.c
-        Src/bsp_led.c
         Src/bsp_usart.c
 )
 # 头文件目录：其它层 #include "bsp_led.h" 靠它找到文件
