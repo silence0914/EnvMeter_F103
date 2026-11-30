@@ -22,6 +22,22 @@ OLED 本地显示，串口每秒上报一次，温度超过阈值时蜂鸣器报
 
 ---
 
+## 实物照片
+
+四张拍于功能打通当天（2026-11-30），放在 [`docs/photo/`](docs/photo/)。
+
+| 照片 | 说明 |
+|---|---|
+| ![整机俯视](docs/photo/01-overview.jpg) | 整机俯视：OLED 显示 `POT 3.29 V` / `LUX 32 %`（照度） / `TEMP 16.3 °C`，左侧黑色旋钮是 B5K 电位器 |
+| ![接线全景](docs/photo/02-wiring.jpg) | 接线全景：Blue Pill 插在面包板中间，右侧 OLED（GND/VCC/SCL/SDA 四线），下方光敏模块 |
+| ![OLED 特写](docs/photo/03-oled-face.jpg) | OLED 特写：三行读数每 500 ms 整帧刷新，无残影（字符不透明 + 整行先擦的实现见 `drv_oled.c`） |
+| ![电位器拧到 1.15 V](docs/photo/04-pot-1v15.jpg) | 把电位器从 3.29 V 拧到 `1.15 V`：`LUX` 从 32 % 涨到 43 %——面包板被绿色 LED 照亮，光敏读数跟着上来，说明两路模拟量都在真实工作 |
+
+> `TEMP` 显示 16~17 °C 是当时室温，绝对值未经标定（见「已知限制」第 2 条），
+> 能看趋势，不能当温度计用。
+
+---
+
 ## 硬件连接
 
 ### 引脚分配
@@ -77,6 +93,7 @@ EnvMeter_F103/
 │   ├── Inc/single_instance.h 各模块单例
 │   └── Src/single_instance.c
 ├── cmake/                   工具链文件 + CubeMX 源清单（自动生成）
+├── docs/photo/              实物照片（整机 / 接线 / OLED 特写 / 调光对比）
 ├── build/                   构建产物（已被 .gitignore 忽略）
 ├── EnvMeter_F103.ioc        CubeMX 工程文件
 ├── CMakeLists.txt           顶层构建脚本
